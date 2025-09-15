@@ -51,6 +51,7 @@ class SensitiveDataFilter(logging.Filter):
 
 
 def setup_logging():
+    """Legacy logging setup - use setup_enhanced_logging() for new features"""
     logger = logging.getLogger()
     logger.setLevel(logging.INFO)
 
@@ -59,7 +60,6 @@ def setup_logging():
     
     # Apply filter to root logger
     logger.addFilter(sensitive_filter)
-
 
     # Форматтеры
     file_formatter = logging.Formatter(
@@ -92,3 +92,9 @@ def setup_logging():
     logger.addHandler(console_handler)
     
     return logger
+
+
+def setup_enhanced_logging():
+    """Setup enhanced logging system with structured logs"""
+    from app.enhanced_logging import setup_enhanced_logging as setup_enhanced
+    return setup_enhanced(log_level="INFO", log_dir="logs")
