@@ -1,0 +1,1 @@
+# Web interface package for Solana Sniper Bot

@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solana Sniper Bot - Dashboard</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Navigation Sidebar -->
+        <nav class="sidebar" :class="{ 'collapsed': sidebarCollapsed }">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fas fa-robot"></i>
+                    <span v-show="!sidebarCollapsed">Sniper Bot</span>
+                </div>
+                <button class="sidebar-toggle" @click="toggleSidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li :class="{ active: activeTab === 'dashboard' }" @click="setActiveTab('dashboard')">
+                    <i class="fas fa-tachometer-alt"></i>
+                    <span v-show="!sidebarCollapsed">Dashboard</span>
+                </li>
+                <li :class="{ active: activeTab === 'trading' }" @click="setActiveTab('trading')">
+                    <i class="fas fa-chart-line"></i>
+                    <span v-show="!sidebarCollapsed">Trading</span>
+                </li>
+                <li :class="{ active: activeTab === 'portfolio' }" @click="setActiveTab('portfolio')">
+                    <i class="fas fa-wallet"></i>
+                    <span v-show="!sidebarCollapsed">Portfolio</span>
+                </li>
+                <li :class="{ active: activeTab === 'analytics' }" @click="setActiveTab('analytics')">
+                    <i class="fas fa-brain"></i>
+                    <span v-show="!sidebarCollapsed">Analytics</span>
+                </li>
+                <li :class="{ active: activeTab === 'monitoring' }" @click="setActiveTab('monitoring')">
+                    <i class="fas fa-heartbeat"></i>
+                    <span v-show="!sidebarCollapsed">Monitoring</span>
+                </li>
+                <li :class="{ active: activeTab === 'settings' }" @click="setActiveTab('settings')">
+                    <i class="fas fa-cog"></i>
+                    <span v-show="!sidebarCollapsed">Settings</span>
+                </li>
+            </ul>
+            
+            <div class="sidebar-footer">
+                <div class="status-indicator" :class="botStatus">
+                    <i class="fas fa-circle"></i>
+                    <span v-show="!sidebarCollapsed">{{ botStatusText }}</span>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content" :class="{ 'expanded': sidebarCollapsed }">
+            <!-- Header -->
+            <header class="header">
+                <div class="header-left">
+                    <h1>{{ getTabTitle() }}</h1>
+                </div>
+                <div class="header-right">
+                    <div class="balance-display">
+                        <i class="fas fa-coins"></i>
+                        <span>{{ balance.toFixed(4) }} SOL</span>
+                    </div>
+                    <div class="notifications">
+                        <button class="notification-btn" @click="showNotifications = !showNotifications">
+                            <i class="fas fa-bell"></i>
+                            <span class="notification-count" v-if="notifications.length > 0">{{ notifications.length }}</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Dashboard Tab -->
+            <div v-if="activeTab === 'dashboard'" class="tab-content">
+                <div class="dashboard-grid">
+                    <!-- Stats Cards -->
+                    <div class="stats-row">
+                        <div class="stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-chart-line"></i>
+                            </div>
+                            <div class="stat-content">
+                                <h3>{{ stats.totalTrades }}</h3>
+                                <p>Total Trades</p>
+                                <span class="stat-change positive">+{{ stats.tradesChange }}%</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-percentage"></i>
+                            </div>
+                            <div class="stat-content">
+                                <h3>{{ stats.successRate }}%</h3>
+                                <p>Success Rate</p>
+                                <span class="stat-change" :class="stats.successRateChange >= 0 ? 'positive' : 'negative'">
+                                    {{ stats.successRateChange >= 0 ? '+' : '' }}{{ stats.successRateChange }}%
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-dollar-sign"></i>
+                            </div>
+                            <div class="stat-content">
+                                <h3>{{ stats.totalPnL }}%</h3>
+                                <p>Total PnL</p>
+                                <span class="stat-change" :class="stats.pnlChange >= 0 ? 'positive' : 'negative'">
+                                    {{ stats.pnlChange >= 0 ? '+' : '' }}{{ stats.pnlChange }}%
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-coins"></i>
+                            </div>
+                            <div class="stat-content">
+                                <h3>{{ stats.activePositions }}</h3>
+                                <p>Active Positions</p>
+                                <span class="stat-change neutral">{{ stats.positionsChange }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Row -->
+                    <div class="charts-row">
+                        <div class="chart-container">
+                            <h3>PnL Over Time</h3>
+                            <canvas id="pnlChart"></canvas>
+                        </div>
+                        
+                        <div class="chart-container">
+                            <h3>Trading Volume</h3>
+                            <canvas id="volumeChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Recent Activity -->
+                    <div class="activity-section">
+                        <h3>Recent Activity</h3>
+                        <div class="activity-list">
+                            <div v-for="activity in recentActivity" :key="activity.id" class="activity-item">
+                                <div class="activity-icon" :class="activity.type">
+                                    <i :class="getActivityIcon(activity.type)"></i>
+                                </div>
+                                <div class="activity-content">
+                                    <p class="activity-title">{{ activity.title }}</p>
+                                    <p class="activity-description">{{ activity.description }}</p>
+                                    <span class="activity-time">{{ formatTime(activity.timestamp) }}</span>
+                                </div>
+                                <div class="activity-amount" :class="activity.type">
+                                    {{ activity.amount }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trading Tab -->
+            <div v-if="activeTab === 'trading'" class="tab-content">
+                <div class="trading-grid">
+                    <!-- Manual Trading -->
+                    <div class="trading-panel">
+                        <h3>Manual Trading</h3>
+                        <div class="trading-form">
+                            <div class="form-group">
+                                <label>Token Address</label>
+                                <input v-model="manualTrade.tokenAddress" type="text" placeholder="Enter token mint address">
+                            </div>
+                            
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Amount (SOL)</label>
+                                    <input v-model="manualTrade.amount" type="number" step="0.001" placeholder="0.01">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label>Slippage (%)</label>
+                                    <input v-model="manualTrade.slippage" type="number" step="0.1" placeholder="10">
+                                </div>
+                            </div>
+                            
+                            <div class="trading-buttons">
+                                <button class="btn btn-buy" @click="executeTrade('buy')" :disabled="!canTrade">
+                                    <i class="fas fa-arrow-up"></i> Buy
+                                </button>
+                                <button class="btn btn-sell" @click="executeTrade('sell')" :disabled="!canTrade">
+                                    <i class="fas fa-arrow-down"></i> Sell
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Auto Trading Settings -->
+                    <div class="trading-panel">
+                        <h3>Auto Trading</h3>
+                        <div class="auto-trading-controls">
+                            <div class="toggle-switch">
+                                <input type="checkbox" id="autoTrading" v-model="autoTrading.enabled">
+                                <label for="autoTrading">Enable Auto Trading</label>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Default SOL Amount</label>
+                                <input v-model="autoTrading.defaultAmount" type="number" step="0.001">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Max Daily Trades</label>
+                                <input v-model="autoTrading.maxDailyTrades" type="number">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Stop Loss (%)</label>
+                                <input v-model="autoTrading.stopLoss" type="number" step="0.1">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Take Profit (%)</label>
+                                <input v-model="autoTrading.takeProfit" type="number" step="0.1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Active Trades -->
+                    <div class="trades-panel">
+                        <h3>Active Trades</h3>
+                        <div class="trades-table">
+                            <div class="table-header">
+                                <span>Token</span>
+                                <span>Type</span>
+                                <span>Amount</span>
+                                <span>PnL</span>
+                                <span>Actions</span>
+                            </div>
+                            
+                            <div v-for="trade in activeTrades" :key="trade.id" class="table-row">
+                                <span class="token-info">
+                                    <strong>{{ trade.symbol }}</strong>
+                                    <small>{{ trade.name }}</small>
+                                </span>
+                                <span class="trade-type" :class="trade.type">{{ trade.type.toUpperCase() }}</span>
+                                <span>{{ trade.amount }} {{ trade.type === 'buy' ? 'SOL' : trade.symbol }}</span>
+                                <span class="pnl" :class="trade.pnl >= 0 ? 'positive' : 'negative'">
+                                    {{ trade.pnl >= 0 ? '+' : '' }}{{ trade.pnl.toFixed(2) }}%
+                                </span>
+                                <span class="actions">
+                                    <button class="btn btn-sm btn-sell" @click="closeTrade(trade.id)">
+                                        Close
+                                    </button>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Portfolio Tab -->
+            <div v-if="activeTab === 'portfolio'" class="tab-content">
+                <div class="portfolio-grid">
+                    <!-- Portfolio Summary -->
+                    <div class="portfolio-summary">
+                        <h3>Portfolio Summary</h3>
+                        <div class="summary-stats">
+                            <div class="summary-item">
+                                <span class="label">Total Value</span>
+                                <span class="value">{{ portfolio.totalValue.toFixed(4) }} SOL</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="label">Total PnL</span>
+                                <span class="value" :class="portfolio.totalPnL >= 0 ? 'positive' : 'negative'">
+                                    {{ portfolio.totalPnL >= 0 ? '+' : '' }}{{ portfolio.totalPnL.toFixed(2) }}%
+                                </span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="label">Active Tokens</span>
+                                <span class="value">{{ portfolio.positions.length }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Holdings -->
+                    <div class="holdings-panel">
+                        <h3>Holdings</h3>
+                        <div class="holdings-list">
+                            <div v-for="position in portfolio.positions" :key="position.mint" class="holding-item">
+                                <div class="holding-info">
+                                    <div class="token-details">
+                                        <strong>{{ position.symbol }}</strong>
+                                        <small>{{ position.name }}</small>
+                                    </div>
+                                    <div class="holding-stats">
+                                        <span class="amount">{{ position.amount.toFixed(2) }} {{ position.symbol }}</span>
+                                        <span class="value">{{ position.value.toFixed(4) }} SOL</span>
+                                        <span class="pnl" :class="position.pnl >= 0 ? 'positive' : 'negative'">
+                                            {{ position.pnl >= 0 ? '+' : '' }}{{ position.pnl.toFixed(2) }}%
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="holding-actions">
+                                    <button class="btn btn-sm btn-sell" @click="sellPosition(position.mint)">
+                                        Sell
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analytics Tab -->
+            <div v-if="activeTab === 'analytics'" class="tab-content">
+                <div class="analytics-grid">
+                    <!-- ML Predictions -->
+                    <div class="analytics-panel">
+                        <h3>Price Predictions</h3>
+                        <div class="predictions-list">
+                            <div v-for="prediction in predictions" :key="prediction.token" class="prediction-item">
+                                <div class="prediction-info">
+                                    <strong>{{ prediction.token }}</strong>
+                                    <span class="confidence">Confidence: {{ (prediction.confidence * 100).toFixed(1) }}%</span>
+                                </div>
+                                <div class="prediction-values">
+                                    <span class="current">Current: {{ prediction.currentPrice.toFixed(6) }}</span>
+                                    <span class="predicted" :class="prediction.change >= 0 ? 'positive' : 'negative'">
+                                        Predicted: {{ prediction.predictedPrice.toFixed(6) }}
+                                        ({{ prediction.change >= 0 ? '+' : '' }}{{ prediction.change.toFixed(2) }}%)
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Market Sentiment -->
+                    <div class="analytics-panel">
+                        <h3>Market Sentiment</h3>
+                        <div class="sentiment-display">
+                            <div class="sentiment-gauge">
+                                <div class="gauge-container">
+                                    <div class="gauge-fill" :style="{ transform: `rotate(${getSentimentAngle()}deg)` }"></div>
+                                    <div class="gauge-center">
+                                        <span class="sentiment-score">{{ (sentiment.score * 100).toFixed(0) }}</span>
+                                        <small>{{ sentiment.label }}</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="sentiment-details">
+                                <div class="detail-item">
+                                    <span>Volume Trend</span>
+                                    <span>{{ sentiment.volumeTrend }}</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span>Price Momentum</span>
+                                    <span :class="sentiment.momentum >= 0 ? 'positive' : 'negative'">
+                                        {{ sentiment.momentum >= 0 ? '+' : '' }}{{ (sentiment.momentum * 100).toFixed(1) }}%
+                                    </span>
+                                </div>
+                                <div class="detail-item">
+                                    <span>Volatility Index</span>
+                                    <span>{{ (sentiment.volatility * 100).toFixed(1) }}%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pattern Analysis -->
+                    <div class="analytics-panel full-width">
+                        <h3>Pattern Analysis</h3>
+                        <div class="patterns-grid">
+                            <div v-for="pattern in patterns" :key="pattern.id" class="pattern-card">
+                                <div class="pattern-header">
+                                    <h4>{{ pattern.type }}</h4>
+                                    <span class="confidence-badge" :class="getConfidenceClass(pattern.confidence)">
+                                        {{ (pattern.confidence * 100).toFixed(0) }}%
+                                    </span>
+                                </div>
+                                <p class="pattern-description">{{ pattern.description }}</p>
+                                <div class="pattern-recommendation">
+                                    <strong>Recommendation:</strong> {{ pattern.recommendation }}
+                                </div>
+                                <div class="pattern-risk">
+                                    <span class="risk-level" :class="pattern.riskLevel">{{ pattern.riskLevel }} Risk</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monitoring Tab -->
+            <div v-if="activeTab === 'monitoring'" class="tab-content">
+                <div class="monitoring-grid">
+                    <!-- System Health -->
+                    <div class="monitoring-panel">
+                        <h3>System Health</h3>
+                        <div class="health-checks">
+                            <div v-for="check in healthChecks" :key="check.name" class="health-item">
+                                <div class="health-status" :class="check.status">
+                                    <i :class="getHealthIcon(check.status)"></i>
+                                </div>
+                                <div class="health-info">
+                                    <strong>{{ check.name }}</strong>
+                                    <p>{{ check.message }}</p>
+                                    <small>Response: {{ check.responseTime }}ms</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Performance Metrics -->
+                    <div class="monitoring-panel">
+                        <h3>Performance Metrics</h3>
+                        <div class="metrics-grid">
+                            <div class="metric-item">
+                                <div class="metric-icon">
+                                    <i class="fas fa-microchip"></i>
+                                </div>
+                                <div class="metric-content">
+                                    <span class="metric-value">{{ systemMetrics.cpu }}%</span>
+                                    <span class="metric-label">CPU Usage</span>
+                                </div>
+                            </div>
+                            
+                            <div class="metric-item">
+                                <div class="metric-icon">
+                                    <i class="fas fa-memory"></i>
+                                </div>
+                                <div class="metric-content">
+                                    <span class="metric-value">{{ systemMetrics.memory }}%</span>
+                                    <span class="metric-label">Memory Usage</span>
+                                </div>
+                            </div>
+                            
+                            <div class="metric-item">
+                                <div class="metric-icon">
+                                    <i class="fas fa-hdd"></i>
+                                </div>
+                                <div class="metric-content">
+                                    <span class="metric-value">{{ systemMetrics.disk }}%</span>
+                                    <span class="metric-label">Disk Usage</span>
+                                </div>
+                            </div>
+                            
+                            <div class="metric-item">
+                                <div class="metric-icon">
+                                    <i class="fas fa-network-wired"></i>
+                                </div>
+                                <div class="metric-content">
+                                    <span class="metric-value">{{ systemMetrics.network }}ms</span>
+                                    <span class="metric-label">Network Latency</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Alerts -->
+                    <div class="monitoring-panel full-width">
+                        <h3>Active Alerts</h3>
+                        <div class="alerts-list">
+                            <div v-for="alert in alerts" :key="alert.id" class="alert-item" :class="alert.severity">
+                                <div class="alert-icon">
+                                    <i :class="getAlertIcon(alert.severity)"></i>
+                                </div>
+                                <div class="alert-content">
+                                    <h4>{{ alert.title }}</h4>
+                                    <p>{{ alert.message }}</p>
+                                    <small>{{ formatTime(alert.timestamp) }}</small>
+                                </div>
+                                <div class="alert-actions">
+                                    <button class="btn btn-sm" @click="acknowledgeAlert(alert.id)">
+                                        Acknowledge
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Tab -->
+            <div v-if="activeTab === 'settings'" class="tab-content">
+                <div class="settings-grid">
+                    <!-- Trading Settings -->
+                    <div class="settings-panel">
+                        <h3>Trading Settings</h3>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label>Default SOL Amount</label>
+                                <input v-model="settings.trading.defaultAmount" type="number" step="0.001">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Default Slippage (%)</label>
+                                <input v-model="settings.trading.defaultSlippage" type="number" step="0.1">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Priority Fee (SOL)</label>
+                                <input v-model="settings.trading.priorityFee" type="number" step="0.00001">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Max Daily Trades</label>
+                                <input v-model="settings.trading.maxDailyTrades" type="number">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Risk Management -->
+                    <div class="settings-panel">
+                        <h3>Risk Management</h3>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label>Stop Loss (%)</label>
+                                <input v-model="settings.risk.stopLoss" type="number" step="0.1">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Take Profit (%)</label>
+                                <input v-model="settings.risk.takeProfit" type="number" step="0.1">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Max Position Size (SOL)</label>
+                                <input v-model="settings.risk.maxPositionSize" type="number" step="0.01">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Max Daily Loss (SOL)</label>
+                                <input v-model="settings.risk.maxDailyLoss" type="number" step="0.01">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Notifications -->
+                    <div class="settings-panel">
+                        <h3>Notifications</h3>
+                        <div class="settings-form">
+                            <div class="toggle-group">
+                                <div class="toggle-item">
+                                    <input type="checkbox" id="tradeNotifications" v-model="settings.notifications.trades">
+                                    <label for="tradeNotifications">Trade Notifications</label>
+                                </div>
+                                
+                                <div class="toggle-item">
+                                    <input type="checkbox" id="pnlNotifications" v-model="settings.notifications.pnl">
+                                    <label for="pnlNotifications">PnL Updates</label>
+                                </div>
+                                
+                                <div class="toggle-item">
+                                    <input type="checkbox" id="alertNotifications" v-model="settings.notifications.alerts">
+                                    <label for="alertNotifications">System Alerts</label>
+                                </div>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>PnL Update Threshold (%)</label>
+                                <input v-model="settings.notifications.pnlThreshold" type="number" step="1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Save Settings -->
+                    <div class="settings-actions">
+                        <button class="btn btn-primary" @click="saveSettings">
+                            <i class="fas fa-save"></i> Save Settings
+                        </button>
+                        <button class="btn btn-secondary" @click="resetSettings">
+                            <i class="fas fa-undo"></i> Reset to Defaults
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Notifications Panel -->
+        <div v-if="showNotifications" class="notifications-panel" @click.self="showNotifications = false">
+            <div class="notifications-content">
+                <div class="notifications-header">
+                    <h3>Notifications</h3>
+                    <button @click="showNotifications = false">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="notifications-list">
+                    <div v-for="notification in notifications" :key="notification.id" class="notification-item">
+                        <div class="notification-icon" :class="notification.type">
+                            <i :class="getNotificationIcon(notification.type)"></i>
+                        </div>
+                        <div class="notification-content">
+                            <p class="notification-title">{{ notification.title }}</p>
+                            <p class="notification-message">{{ notification.message }}</p>
+                            <span class="notification-time">{{ formatTime(notification.timestamp) }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div v-if="loading" class="loading-overlay">
+            <div class="loading-spinner">
+                <i class="fas fa-spinner fa-spin"></i>
+                <p>{{ loadingMessage }}</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
