@@ -29,7 +29,7 @@ class RaydiumPnLTracker:
 
     def get_price_for_current_transaction(self):
         
-        # try:
+        try:
             # Получаем список подписей транзакций для этого пула
             signatures_response = self.client.get_signatures_for_address(self.pool_id)
 
@@ -40,12 +40,13 @@ class RaydiumPnLTracker:
                 price, bought_tokens_amount, cost_of_swap_with_fee, swap_commision = self.get_current_price(latest_signature)
                 return price
             
-        # except Exception as e:
-        #     logging.error(f"Error while getting current transaction: {str(e)}")
+        except Exception as e:
+            logging.error(f"Error while getting current transaction: {str(e)}")
+            return None
 
 
     def get_current_price(self, signature: Signature):
-        # try:
+        try:
             # signature = Signature(base58.b58decode(signature))
 
             # Получаем информацию о последней транзакции по подписи
@@ -114,8 +115,9 @@ class RaydiumPnLTracker:
                     bought_tokens_amount, 
                     cost_of_swap_with_fee
                 )
-        # except requests.exceptions.Timeout:
-        #     cprint("Request timed out, retrying...", "yellow")
+        except Exception as e:
+            logging.error(f"Error in get_current_price: {str(e)}")
+            return None, 0, 0
 
 
 if __name__ == "__main__":

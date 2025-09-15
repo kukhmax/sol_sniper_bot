@@ -10,7 +10,8 @@ from colorama import Fore, Style, init
 dotenv.load_dotenv()
 
 SECRET_KEY = os.getenv("PRIVATE_KEY")
-RPC = "https://mainnet.helius-rpc.com/?api-key=8c91081f-d02b-472f-9f4b-fea3c9b7195c"  # ignore E501
+HELIUS_API_KEY = os.getenv("HELIUS_API_KEY")
+RPC = f"https://mainnet.helius-rpc.com/?api-key={HELIUS_API_KEY}" if HELIUS_API_KEY else "https://api.mainnet-beta.solana.com"
 MAIN_RPC = "https://api.mainnet-beta.solana.com"
 UNIT_BUDGET = 100_000
 UNIT_PRICE = 1_000_000
