@@ -41,3 +41,13 @@ python bot_new_version/main.py --debug --channel BullishCallsPremium --output da
 ## Исправления
 - Исправлен импорт в `main.py`: заменён относительный импорт на локальный (`from bullish_calls_monitor import BullishCallsMonitor`), чтобы корректно запускать скрипт командой `python bot_new_version/main.py`.
 - Добавлен `__init__.py` для возможности запуска как пакета через `python -m bot_new_version.main`.
+
+## Шаг 2: Цена и маркеткап из DexScreener
+
+Что сделано:
+- Интегрирован запрос к DexScreener API (`httpx`) для получения `priceUsd`, а также `marketCap` (или запасной `fdv`) и метки времени обновления `updatedAt`.
+- CSV расширен колонками: `price_usd`, `market_cap_usd`, `dex_updated_at`.
+
+Примечания:
+- Парсится `chain` и идентификатор из ссылки DexScreener, сначала пробуем эндпоинт пар `latest/dex/pairs/{chain}/{id}`, затем — эндпоинт токенов `latest/dex/tokens/{contract}`.
+- Если значения недоступны, поля остаются пустыми.

@@ -6,7 +6,12 @@ import logging
 from pathlib import Path
 from datetime import datetime
 
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
+
+try:
+    import httpx
+except Exception:
+    httpx = None
 
 try:
     from dotenv import load_dotenv
@@ -24,7 +29,16 @@ def _ensure_csv(csv_path: str) -> None:
         with path.open("w", newline="") as f:
             writer = csv.DictWriter(
                 f,
-                fieldnames=["timestamp", "token", "symbol", "contract", "dexscreener"],
+                fieldnames=[
+                    "timestamp",
+                    "token",
+                    "symbol",
+                    "contract",
+                    "dexscreener",
+                    "price_usd",
+                    "market_cap_usd",
+                    "dex_updated_at",
+                ],
             )
             writer.writeheader()
 
@@ -70,6 +84,83 @@ class BullishCallsMonitor:
         if not self.api_id or not self.api_hash:
             raise RuntimeError("Необходимо задать API_ID и API_HASH в .env")
 
+        if httpx is None:
+            logging.warning(
+                "Библиотека httpx не установлена: цены и капитализация DexScreener недоступны. "
+                "Добавьте httpx в requirements и установите зависимости."
+            )
+
+    @staticmethod
+    def _extract_chain_and_id(link: str) -> Optional[Tuple[str, str]]:
+        try:
+            m = re.search(r"dexscreener\.com/([^/]+)/([^/?#]+)", link)
+            if not m:
+                return None
+            chain, ident = m.group(1), m.group(2)
+            return chain, ident
+        except Exception:
+            return None
+
+    async def _fetch_dex_data(self, contract: str, link: str) -> Dict[str, Optional[str]]:
+        if httpx is None:
+            return {"price_usd": "", "market_cap_usd": "", "dex_updated_at": ""}
+
+        async with httpx.AsyncClient(timeout=10) as client:
+            # 1) Если есть ссылка с chain/ident — пробуем pairs endpoint
+            chain_id = self._extract_chain_and_id(link) if link else None
+            try:
+                if chain_id:
+                    chain, ident = chain_id
+                    url = f"https://api.dexscreener.com/latest/dex/pairs/{chain}/{ident}"
+                    r = await client.get(url)
+                    if r.status_code == 200:
+                        data = r.json()
+                        pair = None
+                        if isinstance(data, dict):
+                            # некоторые ответы возвращают 'pair', другие — 'pairs'
+                            pair = data.get("pair") or (data.get("pairs") or [None])[0]
+                        if pair:
+                            price = pair.get("priceUsd") or ""
+                            mc = pair.get("marketCap") or pair.get("fdv") or ""
+                            updated = pair.get("updatedAt")
+                            ts = (
+                                datetime.utcfromtimestamp(updated / 1000).isoformat() if isinstance(updated, (int, float)) else ""
+                            )
+                            return {
+                                "price_usd": str(price),
+                                "market_cap_usd": str(mc),
+                                "dex_updated_at": ts,
+                            }
+            except Exception:
+                pass
+
+            # 2) Иначе пробуем tokens endpoint по контракту
+            try:
+                if contract:
+                    url = f"https://api.dexscreener.com/latest/dex/tokens/{contract}"
+                    r = await client.get(url)
+                    if r.status_code == 200:
+                        data = r.json()
+                        pairs = data.get("pairs") if isinstance(data, dict) else None
+                        if pairs:
+                            # Берём первую пару как наиболее релевантную
+                            pair = pairs[0]
+                            price = pair.get("priceUsd") or ""
+                            mc = pair.get("marketCap") or pair.get("fdv") or ""
+                            updated = pair.get("updatedAt")
+                            ts = (
+                                datetime.utcfromtimestamp(updated / 1000).isoformat() if isinstance(updated, (int, float)) else ""
+                            )
+                            return {
+                                "price_usd": str(price),
+                                "market_cap_usd": str(mc),
+                                "dex_updated_at": ts,
+                            }
+            except Exception:
+                pass
+
+        return {"price_usd": "", "market_cap_usd": "", "dex_updated_at": ""}
+
     async def start(self) -> None:
         _ensure_csv(self.output_csv)
 
@@ -89,20 +180,33 @@ class BullishCallsMonitor:
             if not parsed:
                 return
 
+            # Получаем цену и капитализацию с DexScreener
+            dex_data = await self._fetch_dex_data(contract=parsed.get("contract", ""), link=parsed.get("dexscreener", ""))
+
             row = {
                 "timestamp": datetime.utcnow().isoformat(),
                 **parsed,
+                **dex_data,
             }
 
             try:
                 with open(self.output_csv, "a", newline="") as f:
                     writer = csv.DictWriter(
                         f,
-                        fieldnames=["timestamp", "token", "symbol", "contract", "dexscreener"],
+                        fieldnames=[
+                            "timestamp",
+                            "token",
+                            "symbol",
+                            "contract",
+                            "dexscreener",
+                            "price_usd",
+                            "market_cap_usd",
+                            "dex_updated_at",
+                        ],
                     )
                     writer.writerow(row)
                 logging.info(
-                    f"Saved Bullish Call: token={row['token']} symbol={row['symbol']} contract={row['contract']}"
+                    f"Saved Bullish Call: token={row['token']} symbol={row['symbol']} contract={row['contract']} price={row['price_usd']} mc={row['market_cap_usd']}"
                 )
             except Exception as e:
                 logging.exception(f"Failed to write CSV: {e}")
