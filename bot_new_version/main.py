@@ -24,7 +24,8 @@ def ensure_directories(output_csv: str) -> None:
 
 async def run_monitor(channel: str, output_csv: str) -> None:
     # Импорт внутри функции, чтобы изоляция зависимостей не мешала запуску
-    from .bullish_calls_monitor import BullishCallsMonitor
+    # Используем локальный импорт без относительного пути для запуска через `python bot_new_version/main.py`
+    from bullish_calls_monitor import BullishCallsMonitor
 
     monitor = BullishCallsMonitor(channel_username=channel, output_csv=output_csv)
     await monitor.start()

@@ -37,3 +37,7 @@ python bot_new_version/main.py --debug --channel BullishCallsPremium --output da
 Примечания:
 - Если есть строковая сессия Telethon, задайте `TELEGRAM_SESSION` в `.env`.
 - Без строковой сессии будет использоваться файл сессии `sol_sniper_session` в корне проекта.
+
+## Исправления
+- Исправлен импорт в `main.py`: заменён относительный импорт на локальный (`from bullish_calls_monitor import BullishCallsMonitor`), чтобы корректно запускать скрипт командой `python bot_new_version/main.py`.
+- Добавлен `__init__.py` для возможности запуска как пакета через `python -m bot_new_version.main`.
