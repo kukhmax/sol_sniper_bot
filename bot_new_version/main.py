@@ -1,111 +1,80 @@
-#!/usr/bin/env python3
-"""
-Sol Sniper Bot - New Version
-Основной файл запуска приложения
-"""
-
 import asyncio
+import argparse
 import logging
-import sys
+import os
 from pathlib import Path
 
-# Добавляем текущую директорию в путь для импортов
-sys.path.append(str(Path(__file__).parent))
-
-from telegram_monitor import TelegramMonitor
-from config import Config
-
-# Настройка логирования
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('bot_new_version.log'),
-        logging.StreamHandler(sys.stdout)
-    ]
-)
-
-logger = logging.getLogger(__name__)
+try:
+    from dotenv import load_dotenv
+except Exception:
+    load_dotenv = None
 
 
-class SolSniperBot:
-    """Главный класс приложения Sol Sniper Bot"""
-    
-    def __init__(self):
-        self.config = Config()
-        self.telegram_monitor = None
-        self.running = False
-    
-    async def initialize(self):
-        """Инициализация всех компонентов бота"""
-        try:
-            logger.info("Инициализация Sol Sniper Bot...")
-            
-            # Инициализация мониторинга Telegram
-            self.telegram_monitor = TelegramMonitor(self.config)
-            await self.telegram_monitor.initialize()
-            
-            logger.info("Инициализация завершена успешно")
-            return True
-            
-        except Exception as e:
-            logger.error(f"Ошибка при инициализации: {e}")
-            return False
-    
-    async def start(self):
-        """Запуск основного цикла приложения"""
-        if not await self.initialize():
-            logger.error("Не удалось инициализировать приложение")
-            return
-        
-        self.running = True
-        logger.info("Запуск Sol Sniper Bot...")
-        
-        try:
-            # Запуск мониторинга Telegram канала
-            monitor_task = asyncio.create_task(
-                self.telegram_monitor.start_monitoring()
-            )
-            
-            # Ожидание завершения задач
-            await asyncio.gather(monitor_task)
-            
-        except KeyboardInterrupt:
-            logger.info("Получен сигнал остановки...")
-        except Exception as e:
-            logger.error(f"Ошибка в основном цикле: {e}")
-        finally:
-            await self.stop()
-    
-    async def stop(self):
-        """Остановка приложения"""
-        if not self.running:
-            return
-        
-        logger.info("Остановка Sol Sniper Bot...")
-        self.running = False
-        
-        if self.telegram_monitor:
-            await self.telegram_monitor.stop()
-        
-        logger.info("Sol Sniper Bot остановлен")
+def setup_logging(debug: bool) -> None:
+    level = logging.DEBUG if debug else logging.INFO
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
 
 
-async def main():
-    """Главная функция приложения"""
-    logger.info("=" * 50)
-    logger.info("Sol Sniper Bot - New Version")
-    logger.info("=" * 50)
-    
-    bot = SolSniperBot()
-    await bot.start()
+def ensure_directories(output_csv: str) -> None:
+    Path(output_csv).parent.mkdir(parents=True, exist_ok=True)
+
+
+async def run_monitor(channel: str, output_csv: str) -> None:
+    # Импорт внутри функции, чтобы изоляция зависимостей не мешала запуску
+    from .bullish_calls_monitor import BullishCallsMonitor
+
+    monitor = BullishCallsMonitor(channel_username=channel, output_csv=output_csv)
+    await monitor.start()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Sol Sniper Bot (new version)")
+    parser.add_argument("--debug", "-d", action="store_true", help="Включить подробное логирование")
+    parser.add_argument(
+        "--channel",
+        "-c",
+        default="BullishCallsPremium",
+        help="Юзернейм телеграм-канала для мониторинга",
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        default=str(Path("data/bullish_calls.csv")),
+        help="Путь к CSV файлу для записи",
+    )
+    return parser.parse_args()
+
+
+def load_env():
+    # Загружаем .env если доступна библиотека
+    if load_dotenv:
+        env_path = Path(__file__).resolve().parent / ".env"
+        if env_path.exists():
+            load_dotenv(env_path)
+        else:
+            load_dotenv()  # fallback: загрузить из корня
+
+
+def main():
+    args = parse_args()
+    setup_logging(debug=args.debug)
+    load_env()
+
+    logging.info("Starting Sol Sniper Bot (new version)")
+    logging.info(f"Monitoring channel: {args.channel}")
+
+    ensure_directories(args.output)
+
+    try:
+        asyncio.run(run_monitor(channel=args.channel, output_csv=args.output))
+    except KeyboardInterrupt:
+        logging.info("Stopped by user")
+    except Exception as e:
+        logging.exception(f"Fatal error: {e}")
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        logger.info("Приложение остановлено пользователем")
-    except Exception as e:
-        logger.error(f"Критическая ошибка: {e}")
-        sys.exit(1)
+    main()
